@@ -49,6 +49,7 @@ public class AuthService {
             boolean newlyLocked = user.recordFailedLogin();
             auditLogs.record(AuditEvent.LOGIN_FAILED, user, request);
             if (newlyLocked) {
+                refreshTokens.revokeAllForUser(user.getId());
                 auditLogs.record(AuditEvent.ACCOUNT_LOCKED, user, request);
             }
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");

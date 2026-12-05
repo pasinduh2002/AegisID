@@ -2,6 +2,7 @@ package com.aegisid.auth.token;
 
 import com.aegisid.auth.audit.AuditLogService;
 import com.aegisid.auth.user.User;
+import com.aegisid.auth.user.UserRepository;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,8 +58,10 @@ class JwtRefreshTokenTest {
     void refreshTokenIsHashedAndRotationRejectsReuse() {
         RefreshTokenRepository repository = mock(RefreshTokenRepository.class);
         AuditLogService auditLogs = mock(AuditLogService.class);
+        UserRepository users = mock(UserRepository.class);
         when(repository.save(any(RefreshToken.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        RefreshTokenService service = new RefreshTokenService(repository, jwtService, auditLogs);
+        when(users.findForUpdateById(user.getId())).thenReturn(Optional.of(user));
+        RefreshTokenService service = new RefreshTokenService(repository, jwtService, auditLogs, users);
 
         TokenResponse firstResponse = service.create(user);
         org.mockito.ArgumentCaptor<RefreshToken> saved = org.mockito.ArgumentCaptor.forClass(RefreshToken.class);
@@ -67,6 +70,7 @@ class JwtRefreshTokenTest {
         assertNotEquals(firstResponse.refreshToken(), firstRecord.getTokenHash());
         assertEquals(64, firstRecord.getTokenHash().length());
 
+        when(repository.findByTokenHash(any())).thenReturn(Optional.of(firstRecord));
         when(repository.findForUpdateByHash(any())).thenReturn(Optional.of(firstRecord));
         HttpServletRequest request = mock(HttpServletRequest.class);
         TokenResponse rotated = service.rotate(firstResponse.refreshToken(), request);
@@ -77,6 +81,28 @@ class JwtRefreshTokenTest {
         ResponseStatusException reuse = assertThrows(ResponseStatusException.class,
                 () -> service.rotate(firstResponse.refreshToken(), request));
         assertEquals(401, reuse.getStatusCode().value());
+    }
+
+    @Test
+    void refreshRejectsLockedUserAndRevokesTheFamily() {
+        RefreshTokenRepository repository = mock(RefreshTokenRepository.class);
+        AuditLogService auditLogs = mock(AuditLogService.class);
+        UserRepository users = mock(UserRepository.class);
+        when(repository.save(any(RefreshToken.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(users.findForUpdateById(user.getId())).thenReturn(Optional.of(user));
+        RefreshTokenService service = new RefreshTokenService(repository, jwtService, auditLogs, users);
+        TokenResponse issued = service.create(user);
+        org.mockito.ArgumentCaptor<RefreshToken> saved = org.mockito.ArgumentCaptor.forClass(RefreshToken.class);
+        org.mockito.Mockito.verify(repository).save(saved.capture());
+        RefreshToken token = saved.getValue();
+        user.lock();
+        when(repository.findByTokenHash(any())).thenReturn(Optional.of(token));
+        when(repository.findForUpdateByHash(any())).thenReturn(Optional.of(token));
+        when(repository.findAllByFamily(token.getTokenFamilyId())).thenReturn(List.of(token));
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.rotate(issued.refreshToken(), mock(HttpServletRequest.class)));
+        assertTrue(token.isRevoked());
     }
 
     private static String pem(String label, byte[] encoded) {

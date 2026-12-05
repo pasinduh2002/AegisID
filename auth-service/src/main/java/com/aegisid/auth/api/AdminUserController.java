@@ -5,6 +5,7 @@ import com.aegisid.auth.audit.AuditLogService;
 import com.aegisid.auth.user.Role;
 import com.aegisid.auth.user.User;
 import com.aegisid.auth.user.UserRepository;
+import com.aegisid.auth.token.RefreshTokenService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -32,10 +33,12 @@ import java.util.stream.Collectors;
 public class AdminUserController {
     private final UserRepository users;
     private final AuditLogService auditLogs;
+    private final RefreshTokenService refreshTokens;
 
-    public AdminUserController(UserRepository users, AuditLogService auditLogs) {
+    public AdminUserController(UserRepository users, AuditLogService auditLogs, RefreshTokenService refreshTokens) {
         this.users = users;
         this.auditLogs = auditLogs;
+        this.refreshTokens = refreshTokens;
     }
 
     @GetMapping
@@ -61,6 +64,7 @@ public class AdminUserController {
         User user = findUser(id);
         if (request.locked()) {
             user.lock();
+            refreshTokens.revokeAllForUser(user.getId());
             auditLogs.record(AuditEvent.ACCOUNT_LOCKED, user, servletRequest);
         } else {
             user.unlock();
@@ -73,11 +77,12 @@ public class AdminUserController {
     public UserView deactivate(@PathVariable UUID id) {
         User user = findUser(id);
         user.deactivate();
+        refreshTokens.revokeAllForUser(user.getId());
         return UserView.from(user);
     }
 
     private User findUser(UUID id) {
-        return users.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return users.findForUpdateById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     public record RoleRequest(@NotEmpty Set<@NotNull Role> roles) {}

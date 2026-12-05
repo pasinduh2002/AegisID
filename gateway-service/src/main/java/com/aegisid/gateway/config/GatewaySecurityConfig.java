@@ -16,15 +16,25 @@ import org.springframework.security.oauth2.server.resource.authentication.Reacti
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.csrf.CsrfWebFilter;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
 import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
 import reactor.core.publisher.Mono;
 
 @Configuration
 public class GatewaySecurityConfig {
+    private static final ServerWebExchangeMatcher CSRF_MATCHER = exchange -> {
+        String path = exchange.getRequest().getPath().pathWithinApplication().value();
+        if (path.startsWith("/api/") || path.startsWith("/.well-known/")) {
+            return ServerWebExchangeMatcher.MatchResult.notMatch();
+        }
+        return CsrfWebFilter.DEFAULT_CSRF_MATCHER.matches(exchange);
+    };
+
     @Bean
     SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
         return http
-                .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                .csrf(csrf -> csrf.requireCsrfProtectionMatcher(CSRF_MATCHER))
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers("/api/auth/**", "/oauth2/**", "/login/oauth2/**", "/.well-known/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**",

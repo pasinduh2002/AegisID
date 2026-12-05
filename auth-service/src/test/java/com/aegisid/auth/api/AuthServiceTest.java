@@ -43,6 +43,7 @@ class AuthServiceTest {
         assertEquals(0, user.getFailedLoginAttempts());
         verify(auditLogs, times(5)).record(eq(AuditEvent.LOGIN_FAILED), eq(user), eq(request));
         verify(auditLogs).record(eq(AuditEvent.ACCOUNT_LOCKED), eq(user), eq(request));
+        verify(refreshTokens).revokeAllForUser(user.getId());
     }
 
     @Test
