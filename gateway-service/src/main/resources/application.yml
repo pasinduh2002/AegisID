@@ -1,0 +1,49 @@
+server:
+  port: ${SERVER_PORT:8080}
+spring:
+  application:
+    name: gateway-service
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: auth-service
+              uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${AUTH_RATE_LIMIT:10}
+                    redis-rate-limiter.burstCapacity: ${AUTH_RATE_BURST:20}
+                    key-resolver: "#{@clientAddressKeyResolver}"
+            - id: auth-oauth-and-jwks
+              uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+              predicates:
+                - Path=/oauth2/**,/login/oauth2/**,/.well-known/**
+            - id: auth-api-documentation
+              uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+              predicates:
+                - Path=/swagger-ui/**,/swagger-ui.html,/v3/api-docs/**
+            - id: auth-api
+              uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/users/**,/api/admin/**
+            - id: resource-service
+              uri: ${RESOURCE_SERVICE_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/resources/**
+aegisid:
+  auth:
+    jwks-uri: ${AUTH_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+    issuer: ${JWT_ISSUER:https://aegisid.local}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

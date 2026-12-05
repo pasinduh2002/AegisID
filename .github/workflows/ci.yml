@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Test and package Maven modules
+        run: mvn --batch-mode --no-transfer-progress verify
+      - name: Build container images
+        run: |
+          docker build --file auth-service/Dockerfile --tag aegisid-auth:ci .
+          docker build --file gateway-service/Dockerfile --tag aegisid-gateway:ci .
+          docker build --file resource-service/Dockerfile --tag aegisid-resource:ci .

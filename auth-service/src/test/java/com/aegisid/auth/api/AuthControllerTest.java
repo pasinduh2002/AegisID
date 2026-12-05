@@ -1,29 +1,28 @@
 package com.aegisid.auth.api;
 
 import com.aegisid.auth.user.User;
-import com.aegisid.auth.user.UserRepository;
+import com.aegisid.auth.token.RefreshTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
-
-import java.util.Optional;
+import jakarta.servlet.http.HttpServletRequest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 
 class AuthControllerTest {
-    private final UserRepository users = mock(UserRepository.class);
-    private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
-    private final AuthController controller = new AuthController(users, encoder);
+    private final AuthService authService = mock(AuthService.class);
+    private final RefreshTokenService refreshTokens = mock(RefreshTokenService.class);
+    private final AuthController controller = new AuthController(authService, refreshTokens);
 
     @Test
-    void registerNormalizesEmailAndOnlyReturnsPublicFields() {
-        when(users.existsByEmail("person@example.com")).thenReturn(false);
-        when(users.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    void registerReturnsOnlyPublicUserFields() {
+        when(authService.register(" Person@Example.com ", "correct-horse-battery"))
+                .thenReturn(new com.aegisid.auth.user.User("person@example.com", new BCryptPasswordEncoder(4).encode("x")));
 
         AuthController.UserResponse result = controller.register(
                 new AuthController.RegisterRequest(" Person@Example.com ", "correct-horse-battery"));
@@ -33,10 +32,13 @@ class AuthControllerTest {
 
     @Test
     void loginRejectsUnknownAccountWithGenericUnauthorizedResponse() {
-        when(users.findByEmail("missing@example.com")).thenReturn(Optional.empty());
+        when(authService.login(eq("missing@example.com"), eq("not-a-password"), any(HttpServletRequest.class)))
+                .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED,
+                        "Invalid email or password"));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
-                () -> controller.login(new AuthController.LoginRequest("missing@example.com", "not-a-password")));
+                () -> controller.login(new AuthController.LoginRequest("missing@example.com", "not-a-password"),
+                        mock(HttpServletRequest.class)));
 
         assertEquals(401, error.getStatusCode().value());
         assertEquals("Invalid email or password", error.getReason());
