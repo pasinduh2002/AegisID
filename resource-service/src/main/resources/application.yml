@@ -1,0 +1,9 @@
+server:
+  port: ${SERVER_PORT:8082}
+spring:
+  application:
+    name: resource-service
+aegisid:
+  auth:
+    jwks-uri: ${AUTH_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+    issuer: ${JWT_ISSUER:https://aegisid.local}

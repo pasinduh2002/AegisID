@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+!.env.example
+.local-secrets/
+**/target
+*.pem
+*.key
+*.p12
+*.jks

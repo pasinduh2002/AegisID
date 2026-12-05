@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+target/
+**/target/
+*.pem
+*.key
+*.p12
+*.jks
+.idea/
+.vscode/
+*.iml
+logs/
+.local-secrets/
